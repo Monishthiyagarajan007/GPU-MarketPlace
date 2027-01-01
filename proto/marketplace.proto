@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package marketplace;
+
+option go_package = "github.com/edge-gpu-marketplace/proto/marketplace;marketplace";
+
+// ComputeOrchestrator service handles bidirectional streaming between Host Nodes and the Orchestrator.
+service ComputeOrchestrator {
+  rpc StreamNodeEvents(stream NodeMessage) returns (stream OrchestratorCommand);
+}
+
+// NodeMessage wraps events sent from the Host Agent to the Orchestrator.
+message NodeMessage {
+  oneof payload {
+    NodeRegistration registration = 1;
+    TelemetryHeartbeat heartbeat = 2;
+    JobLogChunk log_chunk = 3;
+  }
+}
+
+// OrchestratorCommand wraps commands sent from the Orchestrator to the Host Agent.
+message OrchestratorCommand {
+  oneof payload {
+    StartJobCommand start_job = 1;
+    AckCommand ack = 2;
+  }
+}
+
+// NodeRegistration is sent by a Host Agent upon connecting to register its specs.
+message NodeRegistration {
+  string node_id = 1;
+  string gpu_model = 2;
+  int64 total_vram_mb = 3;
+  double benchmark_score = 4;
+  double price_per_min = 5;
+}
+
+// TelemetryHeartbeat is sent periodically by a Host Agent to report health & metrics.
+message TelemetryHeartbeat {
+  string node_id = 1;
+  int64 free_vram_mb = 2;
+  double gpu_util_percent = 3;
+  double temp_celsius = 4;
+  string status = 5;
+}
+
+// StartJobCommand instructs a Host Agent to deploy and run an AI workload container.
+message StartJobCommand {
+  string job_id = 1;
+  string docker_image = 2;
+  string command = 3;
+  int64 memory_limit_mb = 4;
+}
+
+// JobLogChunk streams stdout/stderr or execution completion status for a running job.
+message JobLogChunk {
+  string job_id = 1;
+  string node_id = 2;
+  string log_line = 3;
+  bool is_completed = 4;
+  int32 exit_code = 5;
+}
+
+// AckCommand acknowledges receipt of a message or command.
+message AckCommand {
+  string message = 1;
+  bool success = 2;
+}
