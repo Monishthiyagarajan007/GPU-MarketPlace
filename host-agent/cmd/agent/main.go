@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"flag"
 	"fmt"
 	"io"
 	"log"
 	"os"
+	"sync"
 	"time"
 
 	"google.golang.org/grpc"
@@ -16,6 +18,24 @@ import (
 	"github.com/edge-gpu-marketplace/host-agent/internal/sandbox"
 	"github.com/edge-gpu-marketplace/proto"
 )
+
+type logWriterProxy struct {
+	mu     sync.Mutex
+	fn     func(line string)
+	buffer bytes.Buffer
+}
+
+func (w *logWriterProxy) Write(p []byte) (n int, err error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n, err = w.buffer.Write(p)
+	str := string(p)
+	if w.fn != nil {
+		w.fn(str)
+	}
+	return n, err
+}
+
 
 func main() {
 	mockGPUFlag := flag.Bool("mock-gpu", true, "Use simulated GPU (RTX 4060)")
@@ -102,6 +122,8 @@ func main() {
 	}
 	fmt.Println("[gRPC] Sent NodeRegistration successfully.")
 
+	var streamMu sync.Mutex
+
 	go func() {
 		for {
 			cmd, err := stream.Recv()
@@ -114,7 +136,66 @@ func main() {
 			}
 			switch payload := cmd.Payload.(type) {
 			case *marketplace.OrchestratorCommand_StartJob:
-				fmt.Printf("[Command] StartJob: %s\n", payload.StartJob.GetJobId())
+				job := payload.StartJob
+				jobID := job.GetJobId()
+				img := job.GetDockerImage()
+				commandStr := job.GetCommand()
+
+				fmt.Printf("[Command] StartJob received: %s | Image: %s | Command: %s\n", jobID, img, commandStr)
+
+				go func(jid, dockerImg, cmdStr string) {
+					runner, err := sandbox.NewDockerRunner()
+					if err != nil {
+						log.Printf("[Sandbox Error] Failed to create Docker runner: %v", err)
+						return
+					}
+
+					proxyWriter := &logWriterProxy{
+						fn: func(line string) {
+							streamMu.Lock()
+							_ = stream.Send(&marketplace.NodeMessage{
+								Payload: &marketplace.NodeMessage_LogChunk{
+									LogChunk: &marketplace.JobLogChunk{
+										JobId:       jid,
+										NodeId:      nodeID,
+										LogLine:     line,
+										IsCompleted: false,
+										ExitCode:    0,
+									},
+								},
+							})
+							streamMu.Unlock()
+						},
+					}
+
+					jobOpts := sandbox.RunJobOptions{
+						Image:   dockerImg,
+						Command: []string{"sh", "-c", cmdStr},
+					}
+
+					runErr := runner.RunJob(ctx, jobOpts, proxyWriter)
+					exitCode := int32(0)
+					if runErr != nil {
+						exitCode = 1
+						proxyWriter.Write([]byte(fmt.Sprintf("Job execution error: %v\n", runErr)))
+					}
+
+					streamMu.Lock()
+					_ = stream.Send(&marketplace.NodeMessage{
+						Payload: &marketplace.NodeMessage_LogChunk{
+							LogChunk: &marketplace.JobLogChunk{
+								JobId:       jid,
+								NodeId:      nodeID,
+								LogLine:     "[Agent] Job execution completed.",
+								IsCompleted: true,
+								ExitCode:    exitCode,
+							},
+						},
+					})
+					streamMu.Unlock()
+					fmt.Printf("[Job Complete] Job %s finished (exit code: %d)\n", jid, exitCode)
+				}(jobID, img, commandStr)
+
 			case *marketplace.OrchestratorCommand_Ack:
 				fmt.Printf("[ACK] %s\n", payload.Ack.GetMessage())
 			}
