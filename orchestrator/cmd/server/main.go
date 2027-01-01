@@ -13,7 +13,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 
-	"github.com/edge-gpu-marketplace/proto/marketplace"
+	"github.com/edge-gpu-marketplace/proto"
 )
 
 // OrchestratorServer implements marketplace.ComputeOrchestratorServer

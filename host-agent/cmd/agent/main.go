@@ -14,7 +14,7 @@ import (
 
 	"github.com/edge-gpu-marketplace/host-agent/internal/gpu"
 	"github.com/edge-gpu-marketplace/host-agent/internal/sandbox"
-	"github.com/edge-gpu-marketplace/proto/marketplace"
+	"github.com/edge-gpu-marketplace/proto"
 )
 
 func main() {
@@ -90,7 +90,7 @@ func main() {
 			Registration: &marketplace.NodeRegistration{
 				NodeId:         nodeID,
 				GpuModel:       stats.Name,
-				TotalVramMb:    stats.VRAMTotalMB,
+				TotalVramMb:    int64(stats.VRAMTotalMB),
 				BenchmarkScore: benchmarkScore,
 				PricePerMin:    0.05,
 			},
@@ -140,7 +140,7 @@ func main() {
 				Payload: &marketplace.NodeMessage_Heartbeat{
 					Heartbeat: &marketplace.TelemetryHeartbeat{
 						NodeId:         nodeID,
-						FreeVramMb:     freeVram,
+						FreeVramMb:     int64(freeVram),
 						GpuUtilPercent: currentStats.GPUUtilization,
 						TempCelsius:    currentStats.TemperatureC,
 						Status:         "ONLINE",
