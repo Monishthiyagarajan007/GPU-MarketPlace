@@ -1,0 +1,36 @@
+# Decentralized Edge GPU & AI Compute Marketplace - SDE/FDE Architecture
+
+## Overview
+This repository contains the architecture and implementation for a Decentralized Edge GPU & AI Compute Marketplace connecting Host Nodes (compute providers) with AI workloads via an Orchestrator.
+
+## Core Modules & Architecture
+
+### 1. `proto/`
+- **Protocol Buffers (`.proto`)**: Defines gRPC services and message types for bidirectional streaming between Host Nodes and the Orchestrator.
+- Handles heartbeat telemetry, job assignment, live log streaming, and metric reporting.
+
+### 2. `host-agent/`
+- **Language**: Go (Golang)
+- **Containerization**: Uses official Docker Go SDK (`github.com/docker/docker/client`).
+- **GPU Abstraction**: Clean `GPUProvider` interface supporting:
+  - `NVMLProvider`: Real NVIDIA GPUs (via NVML bindings / Cgo).
+  - `MockProvider`: Simulated RTX 4060 (8GB VRAM) for local testing on non-NVIDIA laptops.
+- **Security Isolation**: Enforces strict container isolation (--cap-drop=ALL, --security-opt=no-new-privileges:true, tmpfs RAM mount for `/tmp`, read-only rootfs where applicable).
+
+### 3. `orchestrator/`
+- **Language**: Go backend
+- **Core Components**:
+  - gRPC Server handling bidirectional streaming connections from Host Agents.
+  - Redis latency matchmaking engine for low-latency job routing.
+  - PostgreSQL double-entry escrow micro-billing engine for secure compute credit holds, releases, and payouts.
+
+### 4. `web-portal/`
+- **Framework**: Next.js (TypeScript) + Tailwind CSS
+- **Dashboard**: Real-time monitoring of host nodes, active AI workloads, earnings, billing history, and marketplace stats.
+
+### 5. `deploy/`
+- **Docker Compose**: Orchestrates local infrastructure dependencies including PostgreSQL and Redis.
+
+## Development & Conventions
+- Follow strict modular architecture in Go and TypeScript.
+- Ensure type safety, clean separation of concerns, and robust error handling.

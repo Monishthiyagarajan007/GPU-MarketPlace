@@ -1,0 +1,24 @@
+# Compiled binaries
+host-agent/agent
+orchestrator/orchestrator
+
+# Environment variables & secrets
+.env
+*.env
+
+# Dependencies & Node modules
+node_modules/
+.next/
+dist/
+build/
+
+# Go workspaces / build cache
+*.test
+*.out
+
+# IDE specific
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
